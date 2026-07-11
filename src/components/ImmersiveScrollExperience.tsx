@@ -6,7 +6,7 @@ import { ArrowUpRight, Network, ShieldCheck, Zap } from "lucide-react";
 import type { CSSProperties } from "react";
 import { DatacomMotion } from "./DatacomMotion";
 import Shuffle from "./Shuffle";
-import { SplineEarth } from "./SplineEarth";
+import { ScrollLinkedOmniBackdrop } from "./ScrollLinkedOmniBackdrop";
 
 type SystemCard = {
   num: string;
@@ -137,9 +137,7 @@ export function ImmersiveScrollExperience() {
   return (
     <DatacomMotion>
       <div className="dc-site">
-        <div className="dc-spline-bg" aria-hidden="true">
-          <SplineEarth />
-        </div>
+        <ScrollLinkedOmniBackdrop />
 
         <section className="dc-hero" aria-label="Datacom 2.0 structured cabling landing page">
           <div className="dc-hero-center">
