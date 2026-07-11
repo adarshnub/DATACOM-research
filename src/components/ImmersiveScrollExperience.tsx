@@ -5,8 +5,8 @@ import Link from "next/link";
 import { ArrowUpRight, Network, ShieldCheck, Zap } from "lucide-react";
 import type { CSSProperties } from "react";
 import { DatacomMotion } from "./DatacomMotion";
-import MagicRings from "./MagicRings";
 import Shuffle from "./Shuffle";
+import { SplineEarth } from "./SplineEarth";
 
 type SystemCard = {
   num: string;
@@ -137,33 +137,11 @@ export function ImmersiveScrollExperience() {
   return (
     <DatacomMotion>
       <div className="dc-site">
-        <section className="dc-hero" aria-label="Datacom 2.0 structured cabling landing page">
-          <div className="dc-magic-bg">
-            <MagicRings
-              color="#A855F7"
-              colorTwo="#6366F1"
-              ringCount={6}
-              speed={1}
-              attenuation={10}
-              lineThickness={2}
-              baseRadius={0.35}
-              radiusStep={0.1}
-              scaleRate={0.1}
-              opacity={1}
-              blur={0}
-              noiseAmount={0.1}
-              rotation={0}
-              ringGap={1.5}
-              fadeIn={0.7}
-              fadeOut={0.5}
-              followMouse={false}
-              mouseInfluence={0.2}
-              hoverScale={1.2}
-              parallax={0.05}
-              clickBurst={false}
-            />
-          </div>
+        <div className="dc-spline-bg" aria-hidden="true">
+          <SplineEarth />
+        </div>
 
+        <section className="dc-hero" aria-label="Datacom 2.0 structured cabling landing page">
           <div className="dc-hero-center">
             <Shuffle
               text="DATACOM 2.0"
