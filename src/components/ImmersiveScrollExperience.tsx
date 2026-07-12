@@ -6,7 +6,7 @@ import { ArrowUpRight, Network, ShieldCheck, Zap } from "lucide-react";
 import type { CSSProperties } from "react";
 import { DatacomMotion } from "./DatacomMotion";
 import Shuffle from "./Shuffle";
-import { ScrollLinkedOmniBackdrop } from "./ScrollLinkedOmniBackdrop";
+import { ScrollLinkedOmniBackdrop, ScrollLinkedSequenceStory } from "./ScrollLinkedOmniBackdrop";
 
 type SystemCard = {
   num: string;
@@ -163,6 +163,8 @@ export function ImmersiveScrollExperience() {
             </p>
           </div>
         </section>
+
+        <ScrollLinkedSequenceStory />
 
         <section className="dc-product-slice dc-reveal" aria-label="Datacom generated asset story">
           <div className="dc-slice-copy">
