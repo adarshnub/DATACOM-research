@@ -4,9 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Network, ShieldCheck, Zap } from "lucide-react";
 import type { CSSProperties } from "react";
+import { useState } from "react";
 import { DatacomMotion } from "./DatacomMotion";
+import { NetworkCoreIsland } from "./NetworkCoreIsland";
 import Shuffle from "./Shuffle";
-import { ScrollLinkedOmniBackdrop } from "./ScrollLinkedOmniBackdrop";
+import type { CoreFocus } from "./three/NetworkCoreScene";
 
 type SystemCard = {
   num: string;
@@ -133,14 +135,23 @@ const advantages = [
   "Committed to Excellent Customer Service"
 ];
 
+const coreStories: Record<CoreFocus, { label: string; copy: string; href: string }> = {
+  core: { label: "Explore the system", copy: "One engineered backbone for every connection your project depends on.", href: "/products" },
+  fiber: { label: "Fiber optic", copy: "High-capacity optical pathways for campuses, data centers, GPON, and outside plant.", href: "/product-category/fiber-optic" },
+  copper: { label: "Copper systems", copy: "CAT6, CAT6A, and CAT8 channels built for dependable enterprise performance.", href: "/product-category/copper" },
+  power: { label: "Power and PoE", copy: "Cabinet power, PoE, and accessories designed as one serviceable rack layer.", href: "/product-category/cabinet-enclosures" }
+};
+
 export function ImmersiveScrollExperience() {
+  const [coreFocus, setCoreFocus] = useState<CoreFocus>("core");
+  const activeStory = coreStories[coreFocus];
+
   return (
     <DatacomMotion>
       <div className="dc-site">
-        <ScrollLinkedOmniBackdrop />
-
-        <section className="dc-hero" aria-label="Datacom 2.0 structured cabling landing page">
-          <div className="dc-hero-center">
+        <section className="dc-suburbia-hero" aria-label="Explore the Datacom network core">
+          <div className="dc-suburbia-wordmark" aria-hidden="true">DATACOM</div>
+          <div className="dc-suburbia-heading">
             <Shuffle
               text="DATACOM 2.0"
               tag="span"
@@ -157,10 +168,20 @@ export function ImmersiveScrollExperience() {
               loop={false}
               loopDelay={0}
             />
-            <h1>DATACOM</h1>
-            <p>
-              Structured copper, fiber, cabinet, power, and outside-plant systems for dependable digital spaces.
-            </p>
+            <h1>BUILD THE<br />BACKBONE</h1>
+          </div>
+          <div className="dc-suburbia-model">
+            <NetworkCoreIsland focus={coreFocus} onFocus={setCoreFocus} />
+          </div>
+          <div className="dc-suburbia-hint" aria-live="polite">
+            <span>Click the nodes</span>
+            <strong>{activeStory.label}</strong>
+          </div>
+          <div className="dc-suburbia-foot">
+            <p>{activeStory.copy}</p>
+            <Link className="dc-suburbia-cta" href={activeStory.href}>
+              {activeStory.label} <ArrowUpRight size={19} aria-hidden="true" />
+            </Link>
           </div>
         </section>
 

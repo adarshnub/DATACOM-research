@@ -20,7 +20,7 @@ export function DatacomMotion({ children }: { children: ReactNode }) {
         return;
       }
 
-      const heroCenter = gsap.utils.toArray<HTMLElement>(".dc-hero-center > *");
+      const heroCenter = gsap.utils.toArray<HTMLElement>(".dc-suburbia-heading > *, .dc-suburbia-foot > *");
       if (heroCenter.length > 0) {
         gsap.from(heroCenter, {
           y: 24,
