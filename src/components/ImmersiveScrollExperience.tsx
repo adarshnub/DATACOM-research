@@ -174,9 +174,14 @@ export function ImmersiveScrollExperience() {
               Copper, fiber optic, cabinets, enclosures, power distribution units, datacenter products, and BMS
               control cables arranged as one ICT portfolio.
             </p>
-            <Link className="dc-button primary" href="/products">
-              Explore products <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
+            <div className="dc-slice-actions">
+              <Link className="dc-button primary" href="/products">
+                Explore products <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+              <Link className="dc-button" href="/twisted-pair-demo">
+                Cable lab <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
           </div>
           <div className="dc-slice-media">
             <Image

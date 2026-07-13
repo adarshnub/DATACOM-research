@@ -52,6 +52,151 @@ const sequences: FrameSequence[] = [
   }
 ];
 
+type PreloadSnapshot = {
+  completed: number;
+  loaded: number;
+  total: number;
+  started: boolean;
+  complete: boolean;
+};
+
+const PRELOAD_CONCURRENCY = 36;
+const totalFrameCount = sequences.reduce((total, sequence) => total + sequence.frameCount, 0);
+const frameCaches = new Map<FrameSequence["id"], Map<number, HTMLImageElement>>();
+const frameRequests = new Map<string, Promise<HTMLImageElement>>();
+const completedFrameKeys = new Set<string>();
+const preloadListeners = new Set<(snapshot: PreloadSnapshot) => void>();
+
+let preloadStarted = false;
+let completedFrameCount = 0;
+let loadedFrameCount = 0;
+
+const getFrameKey = (sequence: FrameSequence, frame: number) => `${sequence.id}:${frame}`;
+
+const getSequenceCache = (sequence: FrameSequence) => {
+  let cache = frameCaches.get(sequence.id);
+  if (!cache) {
+    cache = new Map<number, HTMLImageElement>();
+    frameCaches.set(sequence.id, cache);
+  }
+  return cache;
+};
+
+const getPreloadSnapshot = (): PreloadSnapshot => ({
+  completed: completedFrameCount,
+  loaded: loadedFrameCount,
+  total: totalFrameCount,
+  started: preloadStarted,
+  complete: completedFrameCount >= totalFrameCount
+});
+
+const notifyPreloadListeners = () => {
+  const snapshot = getPreloadSnapshot();
+  preloadListeners.forEach((listener) => listener(snapshot));
+};
+
+const markFrameComplete = (key: string, loaded: boolean) => {
+  if (completedFrameKeys.has(key)) return;
+  completedFrameKeys.add(key);
+  completedFrameCount += 1;
+  if (loaded) loadedFrameCount += 1;
+  notifyPreloadListeners();
+};
+
+const requestFrame = (sequence: FrameSequence, frame: number) => {
+  const safeFrame = clamp(frame, 1, sequence.frameCount);
+  const cache = getSequenceCache(sequence);
+  const cachedImage = cache.get(safeFrame);
+
+  if (cachedImage) return cachedImage;
+
+  const key = getFrameKey(sequence, safeFrame);
+  const image = new Image();
+  image.decoding = "async";
+
+  const request = new Promise<HTMLImageElement>((resolve) => {
+    image.onload = () => {
+      markFrameComplete(key, true);
+      resolve(image);
+    };
+    image.onerror = () => {
+      markFrameComplete(key, false);
+      resolve(image);
+    };
+  });
+
+  cache.set(safeFrame, image);
+  frameRequests.set(key, request);
+  image.src = sequence.framePath(safeFrame);
+
+  return image;
+};
+
+const requestFramePromise = (sequence: FrameSequence, frame: number) => {
+  const safeFrame = clamp(frame, 1, sequence.frameCount);
+  const image = requestFrame(sequence, safeFrame);
+  const request = frameRequests.get(getFrameKey(sequence, safeFrame));
+  return request ?? Promise.resolve(image);
+};
+
+const getCachedFrame = (sequence: FrameSequence, frame: number) => {
+  const safeFrame = clamp(frame, 1, sequence.frameCount);
+  return getSequenceCache(sequence).get(safeFrame);
+};
+
+const startOmniFramePreload = () => {
+  if (preloadStarted) return;
+  preloadStarted = true;
+  notifyPreloadListeners();
+
+  const jobs = sequences.flatMap((sequence) =>
+    Array.from({ length: sequence.frameCount }, (_, index) => ({ sequence, frame: index + 1 }))
+  );
+
+  let nextJobIndex = 0;
+  let activeRequests = 0;
+
+  const pump = () => {
+    while (activeRequests < PRELOAD_CONCURRENCY && nextJobIndex < jobs.length) {
+      const job = jobs[nextJobIndex];
+      nextJobIndex += 1;
+      activeRequests += 1;
+
+      requestFramePromise(job.sequence, job.frame).finally(() => {
+        activeRequests -= 1;
+        pump();
+      });
+    }
+  };
+
+  pump();
+};
+
+function useOmniFramePreloader() {
+  const [snapshot, setSnapshot] = useState<PreloadSnapshot>(() => getPreloadSnapshot());
+
+  useEffect(() => {
+    let animationFrame = 0;
+    const listener = () => {
+      if (animationFrame) return;
+      animationFrame = requestAnimationFrame(() => {
+        animationFrame = 0;
+        setSnapshot(getPreloadSnapshot());
+      });
+    };
+
+    preloadListeners.add(listener);
+    startOmniFramePreload();
+
+    return () => {
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+      preloadListeners.delete(listener);
+    };
+  }, []);
+
+  return snapshot;
+}
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -64,7 +209,6 @@ function useFrameScrubber(
 ) {
   useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const frameCache = new Map<number, HTMLImageElement>();
     let animationFrame = 0;
     let lastFrame = 1;
     let desiredFrame = 1;
@@ -73,18 +217,11 @@ function useFrameScrubber(
 
     const loadFrame = (frame: number) => {
       const safeFrame = clamp(frame, 1, sequence.frameCount);
-      if (frameCache.has(safeFrame)) return;
-
-      const image = new Image();
-      image.decoding = "async";
-      image.onload = () => {
-        if (safeFrame === desiredFrame && imageRef.current) {
-          imageRef.current.src = image.src;
-          lastFrame = safeFrame;
-        }
-      };
-      image.src = sequence.framePath(safeFrame);
-      frameCache.set(safeFrame, image);
+      const image = requestFrame(sequence, safeFrame);
+      if (safeFrame === desiredFrame && image.complete && image.naturalWidth > 0 && imageRef.current) {
+        imageRef.current.src = image.src;
+        lastFrame = safeFrame;
+      }
     };
 
     const observer =
@@ -139,7 +276,7 @@ function useFrameScrubber(
       }
 
       if (nextFrame !== lastFrame) {
-        const cachedFrame = frameCache.get(nextFrame);
+        const cachedFrame = getCachedFrame(sequence, nextFrame);
         if (cachedFrame?.complete && cachedFrame.naturalWidth > 0 && imageRef.current) {
           imageRef.current.src = cachedFrame.src;
           lastFrame = nextFrame;
@@ -158,7 +295,6 @@ function useFrameScrubber(
     return () => {
       cancelAnimationFrame(animationFrame);
       observer?.disconnect();
-      frameCache.clear();
     };
   }, [containerRef, imageRef, mode, sequence]);
 }
@@ -167,14 +303,24 @@ export function ScrollLinkedOmniBackdrop() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const sequence = sequences[0];
+  const preload = useOmniFramePreloader();
+  const preloadPercent = Math.round((preload.completed / Math.max(preload.total, 1)) * 100);
   useFrameScrubber(rootRef, imageRef, sequence, "page");
 
   return (
-    <div ref={rootRef} className="omni-backdrop" aria-hidden="true">
+    <div ref={rootRef} className="omni-backdrop" data-ready={preload.complete}>
       {/* A raw img is required because scroll updates the frame URL imperatively. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img ref={imageRef} className="omni-hero-frame" src={sequence.framePath(1)} alt="" decoding="async" />
       <div className="omni-hero-shade" />
+      {!preload.complete && (
+        <div className="omni-preload-status" role="status" aria-live="polite">
+          <span className="omni-preload-mark" aria-hidden="true" />
+          <strong>Loading visual system</strong>
+          <small>{preloadPercent}%</small>
+          <i style={{ transform: `scaleX(${preload.completed / Math.max(preload.total, 1)})` }} />
+        </div>
+      )}
     </div>
   );
 }
@@ -214,7 +360,6 @@ export function ScrollLinkedSequenceStory() {
 
   useEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const frameCaches = storySteps.map(() => new Map<number, HTMLImageElement>());
     let animationFrame = 0;
     let desiredFrame = 1;
     let lastFrame = 1;
@@ -224,20 +369,18 @@ export function ScrollLinkedSequenceStory() {
       if (storySteps[sequenceIndex].scene === "corridor") return;
       const sequence = sequences.find((item) => item.id === storySteps[sequenceIndex].scene) ?? sequences[1];
       const safeFrame = clamp(frame, 1, sequence.frameCount);
-      const cache = frameCaches[sequenceIndex];
-      if (cache.has(safeFrame)) return;
-
-      const image = new Image();
-      image.decoding = "async";
-      image.onload = () => {
-        const targetImage = imageRef.current;
-        if (safeFrame === desiredFrame && sequenceIndex === activeIndexRef.current && targetImage) {
-          targetImage.src = image.src;
-          if (sequenceIndex === activeIndexRef.current) lastFrame = safeFrame;
-        }
-      };
-      image.src = sequence.framePath(safeFrame);
-      cache.set(safeFrame, image);
+      const image = requestFrame(sequence, safeFrame);
+      const targetImage = imageRef.current;
+      if (
+        safeFrame === desiredFrame &&
+        sequenceIndex === activeIndexRef.current &&
+        targetImage &&
+        image.complete &&
+        image.naturalWidth > 0
+      ) {
+        targetImage.src = image.src;
+        lastFrame = safeFrame;
+      }
     };
 
     const observer = new IntersectionObserver(
@@ -274,7 +417,13 @@ export function ScrollLinkedSequenceStory() {
         lastFrame = -1;
         setActiveIndex(nextIndex);
         if (storySteps[nextIndex].scene !== "corridor" && imageRef.current) {
-          imageRef.current.src = sequence.framePath(nextFrame);
+          const cachedFrame = getCachedFrame(sequence, nextFrame);
+          if (cachedFrame?.complete && cachedFrame.naturalWidth > 0) {
+            imageRef.current.src = cachedFrame.src;
+            lastFrame = nextFrame;
+          } else {
+            loadFrame(nextIndex, nextFrame);
+          }
         }
       }
 
@@ -284,15 +433,12 @@ export function ScrollLinkedSequenceStory() {
       root.style.setProperty("--scene-envelope", Math.sin(localProgress * Math.PI).toFixed(4));
       root.dataset.scene = storySteps[nextIndex].scene;
 
-      const cachedFrame = frameCaches[nextIndex].get(nextFrame);
+      const cachedFrame = getCachedFrame(sequence, nextFrame);
       const activeImage = imageRef.current;
       if (nextFrame !== lastFrame && cachedFrame?.complete && cachedFrame.naturalWidth > 0 && activeImage) {
         activeImage.src = cachedFrame.src;
         lastFrame = nextFrame;
       } else if (nextFrame !== lastFrame) {
-        if (storySteps[nextIndex].scene !== "corridor" && activeImage) {
-          activeImage.src = sequence.framePath(nextFrame);
-        }
         loadFrame(nextIndex, nextFrame);
       }
 
@@ -306,7 +452,6 @@ export function ScrollLinkedSequenceStory() {
     return () => {
       cancelAnimationFrame(animationFrame);
       observer.disconnect();
-      frameCaches.forEach((cache) => cache.clear());
     };
   }, []);
 

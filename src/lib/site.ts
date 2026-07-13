@@ -25,6 +25,7 @@ export const navigation: NavigationItem[] = [
       { label: "BMS-Control Cables", href: "/product-category/bms-control-cables" }
     ]
   },
+  { label: "Cable Lab", href: "/twisted-pair-demo" },
   { label: "Solutions", href: "/solutions" },
   { label: "Downloads", href: "/downloads" },
   {
